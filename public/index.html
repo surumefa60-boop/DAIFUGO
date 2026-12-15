@@ -1,0 +1,1741 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>大富豪オンライン</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --felt-dark: #0b3b24;
+      --felt-center: #14633d;
+      --felt-border: #3d2314;
+      --gold: #f5c542;
+      --gold-dark: #c8961e;
+      --panel-bg: rgba(10, 25, 18, 0.88);
+      --card-w: 76px;
+      --card-h: 112px;
+      --red-suit: #d92638;
+      --black-suit: #1b222c;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, var(--felt-center) 0%, var(--felt-dark) 85%);
+      color: #ffffff;
+      position: fixed;
+      inset: 0;
+    }
+
+    /* 縦向き警告オーバーレイ（iPad横画面推奨） */
+    #portrait-warning {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: #082416;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+    #portrait-warning .rotate-icon {
+      font-size: 64px;
+      margin-bottom: 16px;
+      animation: tilt 1.8s ease-in-out infinite;
+    }
+    @keyframes tilt {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(-90deg); }
+    }
+    @media screen and (orientation: portrait) and (max-width: 900px) {
+      #portrait-warning { display: flex; }
+    }
+
+    /* 共通ボタン・入力 */
+    button {
+      border: none;
+      border-radius: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.12s ease, opacity 0.15s ease;
+    }
+    button:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-gold {
+      background: linear-gradient(180deg, #ffe07d 0%, var(--gold) 50%, var(--gold-dark) 100%);
+      color: #231702;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    }
+    .btn-green {
+      background: linear-gradient(180deg, #34d07c 0%, #1ea35b 100%);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    }
+    .btn-red {
+      background: linear-gradient(180deg, #ff5e6c 0%, #d62839 100%);
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    }
+    .btn-gray {
+      background: linear-gradient(180deg, #5c6b73 0%, #3d484d 100%);
+      color: #ffffff;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    input[type="text"] {
+      -webkit-user-select: text;
+      user-select: text;
+      border: 2px solid rgba(245, 197, 66, 0.55);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.95);
+      color: #111827;
+      font-size: 20px;
+      font-weight: 700;
+      padding: 12px 16px;
+      outline: none;
+      width: 100%;
+    }
+    input[type="text"]:focus {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 3px rgba(245, 197, 66, 0.3);
+    }
+
+    /* 画面コンテナ */
+    .screen {
+      width: 100%;
+      height: 100%;
+      display: none;
+      position: relative;
+    }
+    .screen.active {
+      display: flex;
+    }
+
+    /* ================= 1. ホーム画面 ================= */
+    #home-screen {
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at 50% 35%, #197548 0%, #092c1b 90%);
+    }
+    .title-logo {
+      text-align: center;
+      margin-bottom: 22px;
+    }
+    .title-logo .suits-deco {
+      font-size: 26px;
+      letter-spacing: 12px;
+      color: var(--gold);
+      margin-bottom: 4px;
+    }
+    .title-logo h1 {
+      font-size: 56px;
+      font-weight: 900;
+      letter-spacing: 6px;
+      background: linear-gradient(180deg, #fff5cc 0%, #f5c542 60%, #b88214 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 4px 8px rgba(0,0,0,0.6));
+    }
+    .title-logo p {
+      font-size: 16px;
+      color: #cde8d8;
+      margin-top: 4px;
+      font-weight: 600;
+    }
+
+    .home-card {
+      background: var(--panel-bg);
+      border: 2px solid rgba(245, 197, 66, 0.45);
+      border-radius: 22px;
+      padding: 26px 32px;
+      width: 680px;
+      max-width: 94vw;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+    }
+    .form-group {
+      margin-bottom: 20px;
+    }
+    .form-group label {
+      display: block;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--gold);
+      margin-bottom: 8px;
+    }
+    .home-actions {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+    .action-box {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .action-box h3 {
+      font-size: 16px;
+      margin-bottom: 10px;
+      color: #e5f5ec;
+      text-align: center;
+    }
+    .join-row {
+      display: flex;
+      gap: 10px;
+    }
+    .join-row input {
+      text-align: center;
+      letter-spacing: 6px;
+      font-size: 24px;
+    }
+    .btn-large {
+      font-size: 20px;
+      padding: 14px 20px;
+    }
+
+    /* ================= 2. 待機ロビー画面 ================= */
+    #lobby-screen {
+      flex-direction: column;
+      padding: 18px 28px;
+      justify-content: space-between;
+    }
+    .lobby-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel-bg);
+      border: 2px solid rgba(245, 197, 66, 0.45);
+      border-radius: 18px;
+      padding: 12px 24px;
+    }
+    .room-code-box {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .room-code-badge {
+      background: #1a1205;
+      border: 2px solid var(--gold);
+      color: var(--gold);
+      font-size: 36px;
+      font-weight: 900;
+      letter-spacing: 8px;
+      padding: 4px 18px 4px 24px;
+      border-radius: 12px;
+    }
+    .lobby-main {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 20px;
+      flex: 1;
+      margin: 16px 0;
+      min-height: 0;
+    }
+    .lobby-panel {
+      background: var(--panel-bg);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 18px;
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+    }
+    .lobby-panel h2 {
+      font-size: 19px;
+      color: var(--gold);
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .player-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+    }
+    .player-slot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .player-slot.empty {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px dashed rgba(255, 255, 255, 0.2);
+      color: rgba(255, 255, 255, 0.4);
+      font-weight: 500;
+    }
+    .tag {
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 800;
+      margin-left: 8px;
+    }
+    .tag-host { background: var(--gold); color: #221600; }
+    .tag-bot { background: #3b82f6; color: #fff; }
+    .tag-me { background: #10b981; color: #fff; }
+
+    .rule-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+      justify-content: center;
+    }
+    .rule-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.07);
+      padding: 10px 14px;
+      border-radius: 12px;
+    }
+    .rule-info strong {
+      display: block;
+      font-size: 16px;
+      color: #fff;
+    }
+    .rule-info span {
+      font-size: 12px;
+      color: #b7d4c4;
+    }
+    /* トグルスイッチ */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 56px;
+      height: 30px;
+      flex-shrink: 0;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background-color: #4b5563;
+      border-radius: 30px;
+      transition: 0.2s;
+      cursor: pointer;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 22px;
+      width: 22px;
+      left: 4px;
+      bottom: 4px;
+      background-color: white;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+    input:checked + .slider {
+      background-color: #10b981;
+    }
+    input:checked + .slider:before {
+      transform: translateX(26px);
+    }
+    input:disabled + .slider {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    .lobby-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    /* ================= 3. ゲームテーブル画面 ================= */
+    #game-screen {
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10px 16px 12px 16px;
+      border: 8px solid var(--felt-border);
+    }
+
+    /* 上部ステータスバー */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 20;
+      height: 44px;
+    }
+    .top-left, .top-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill-badge {
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pill-badge.rev-active {
+      background: linear-gradient(90deg, #991b1b, #dc2626);
+      border-color: #fca5a5;
+      color: #fff;
+      animation: pulseGlow 1.5s infinite;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 8px rgba(239, 68, 68, 0.7); }
+      50% { box-shadow: 0 0 18px rgba(252, 165, 165, 1); }
+    }
+    .rule-mini-badges {
+      display: flex;
+      gap: 5px;
+    }
+    .mini-rule {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(16, 185, 129, 0.25);
+      border: 1px solid rgba(52, 211, 153, 0.5);
+      color: #a7f3d0;
+      font-weight: 700;
+    }
+    .mini-rule.off {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.15);
+      color: rgba(255, 255, 255, 0.35);
+      text-decoration: line-through;
+    }
+    .btn-icon {
+      background: rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(245, 197, 66, 0.5);
+      color: var(--gold);
+      padding: 6px 12px;
+      font-size: 13px;
+      border-radius: 10px;
+    }
+
+    /* 相手プレイヤー席エリア */
+    .opponents-row {
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+      z-index: 15;
+      margin-top: 2px;
+    }
+    .opponent-seat {
+      background: rgba(8, 22, 15, 0.82);
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 8px 14px;
+      min-width: 175px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      position: relative;
+      transition: all 0.2s ease;
+    }
+    .opponent-seat.active-turn {
+      border-color: var(--gold);
+      background: rgba(45, 38, 10, 0.9);
+      box-shadow: 0 0 18px rgba(245, 197, 66, 0.65);
+      transform: translateY(2px);
+    }
+    .opponent-seat.finished {
+      opacity: 0.72;
+      border-color: #34d399;
+    }
+    .seat-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 15px;
+      font-weight: 800;
+      margin-bottom: 5px;
+    }
+    .rank-chip {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--gold);
+      color: #1f1400;
+      font-weight: 900;
+    }
+    .seat-cards-visual {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .mini-card-back {
+      width: 26px;
+      height: 36px;
+      border-radius: 4px;
+      background: repeating-linear-gradient(
+        45deg,
+        #1d4ed8,
+        #1d4ed8 4px,
+        #1e3a8a 4px,
+        #1e3a8a 8px
+      );
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+    }
+    .hand-count-num {
+      font-size: 18px;
+      font-weight: 900;
+      color: #fde68a;
+    }
+    .turn-indicator {
+      position: absolute;
+      bottom: -11px;
+      background: var(--gold);
+      color: #1f1400;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 1px 10px;
+      border-radius: 999px;
+    }
+
+    /* 中央の場（テーブルセンター） */
+    .table-center {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      margin: 6px 0;
+    }
+    .field-ring {
+      width: 480px;
+      height: 185px;
+      border: 2px dashed rgba(255, 255, 255, 0.22);
+      border-radius: 95px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      background: rgba(0, 0, 0, 0.14);
+    }
+    .field-owner-label {
+      position: absolute;
+      top: -12px;
+      background: rgba(12, 32, 22, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 2px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #d1fae5;
+    }
+    .field-cards-container {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 116px;
+    }
+    .field-empty-text {
+      color: rgba(255, 255, 255, 0.35);
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    /* トースト通知バナー */
+    #toast-bar {
+      position: absolute;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.94);
+      border: 1.5px solid var(--gold);
+      color: #fff;
+      padding: 7px 22px;
+      border-radius: 999px;
+      font-size: 15px;
+      font-weight: 800;
+      z-index: 60;
+      white-space: nowrap;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.55);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #toast-bar.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(4px);
+    }
+    #toast-bar.alert {
+      border-color: #f87171;
+      background: rgba(127, 29, 29, 0.96);
+    }
+
+    /* 革命ド派手バナー */
+    #revolution-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+    }
+    #revolution-overlay.active {
+      display: flex;
+      animation: fadeOutBanner 1.7s forwards;
+    }
+    .rev-banner-text {
+      font-size: 86px;
+      font-weight: 900;
+      letter-spacing: 12px;
+      color: #ffedd5;
+      text-shadow: 0 0 25px #ef4444, 0 0 50px #dc2626, 0 6px 0 #7f1d1d;
+      transform: scale(0.5);
+      animation: popBanner 0.45s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+    }
+    @keyframes popBanner {
+      to { transform: scale(1); }
+    }
+    @keyframes fadeOutBanner {
+      0%, 70% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    /* トランプカードデザイン */
+    .playing-card {
+      width: var(--card-w);
+      height: var(--card-h);
+      background: #ffffff;
+      border-radius: 10px;
+      border: 1.5px solid #cbd5e1;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 5px 7px;
+      cursor: pointer;
+      transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.16s ease;
+      flex-shrink: 0;
+    }
+    .playing-card.red { color: var(--red-suit); }
+    .playing-card.black { color: var(--black-suit); }
+    .playing-card.joker {
+      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+      border: 2px solid #f59e0b;
+      color: #b45309;
+    }
+    .playing-card.selected {
+      transform: translateY(-22px) scale(1.04);
+      border: 2.5px solid var(--gold);
+      box-shadow: 0 12px 22px rgba(245, 197, 66, 0.65);
+      z-index: 30 !important;
+    }
+    .playing-card.field-card {
+      cursor: default;
+      animation: cardDrop 0.22s ease-out;
+    }
+    @keyframes cardDrop {
+      from { transform: scale(1.25) translateY(-16px); opacity: 0.4; }
+      to { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    .card-corner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1;
+      font-weight: 900;
+      width: 20px;
+    }
+    .card-rank { font-size: 18px; }
+    .card-suit-sm { font-size: 15px; margin-top: 1px; }
+    .card-center-suit {
+      position: absolute;
+      top: 52%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 34px;
+      opacity: 0.9;
+      pointer-events: none;
+    }
+    .card-joker-label {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+    }
+    .card-joker-label span:first-child { font-size: 34px; }
+    .card-joker-label span:last-child { font-size: 12px; letter-spacing: 1px; margin-top: 2px; }
+
+    /* 自分の操作・手札エリア */
+    .my-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      z-index: 25;
+      padding-bottom: 4px;
+    }
+    .action-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      max-width: 920px;
+      margin-bottom: 10px;
+      padding: 0 10px;
+    }
+    .my-status-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(8, 22, 15, 0.85);
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      padding: 7px 16px;
+      border-radius: 14px;
+    }
+    .my-status-box.my-turn {
+      border-color: var(--gold);
+      background: rgba(55, 44, 8, 0.92);
+      box-shadow: 0 0 16px rgba(245, 197, 66, 0.55);
+    }
+    .turn-callout {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--gold);
+    }
+    .action-buttons {
+      display: flex;
+      gap: 14px;
+    }
+    .btn-play-action {
+      font-size: 20px;
+      padding: 11px 32px;
+      min-width: 145px;
+    }
+
+    .my-hand-container {
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      height: 132px;
+      width: 100%;
+      padding: 0 16px;
+    }
+    .my-hand-cards {
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+    }
+
+    /* ================= モーダル（カード交換・ラウンド結果・スコア表） ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      z-index: 120;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop.active {
+      display: flex;
+    }
+    .modal-box {
+      background: #0e291b;
+      border: 2px solid var(--gold);
+      border-radius: 22px;
+      padding: 24px 30px;
+      width: 680px;
+      max-width: 94vw;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+      text-align: center;
+    }
+    .modal-box h2 {
+      font-size: 26px;
+      color: var(--gold);
+      margin-bottom: 10px;
+    }
+    .modal-box p {
+      font-size: 16px;
+      color: #d1fae5;
+      margin-bottom: 18px;
+    }
+
+    /* カード交換用ミニ手札 */
+    .exchange-hand-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin: 14px 0 20px 0;
+      max-height: 260px;
+    }
+
+    /* スコア・順位テーブル */
+    .score-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 20px 0;
+      font-size: 17px;
+    }
+    .score-table th {
+      background: rgba(245, 197, 66, 0.2);
+      color: var(--gold);
+      padding: 10px;
+      border-bottom: 1px solid rgba(245, 197, 66, 0.4);
+    }
+    .score-table td {
+      padding: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      font-weight: 700;
+    }
+    .rank-badge-lg {
+      display: inline-block;
+      padding: 3px 12px;
+      border-radius: 8px;
+      font-weight: 900;
+      font-size: 15px;
+    }
+    .rank-大富豪 { background: #f5c542; color: #221600; }
+    .rank-富豪 { background: #38bdf8; color: #082f49; }
+    .rank-平民 { background: #94a3b8; color: #0f172a; }
+    .rank-貧民 { background: #fb923c; color: #431407; }
+    .rank-大貧民 { background: #ef4444; color: #ffffff; }
+  </style>
+</head>
+<body>
+
+  <!-- 縦向き時ガイド -->
+  <div id="portrait-warning">
+    <div class="rotate-icon">📱</div>
+    <h2>iPadを横向きにしてください</h2>
+    <p style="margin-top:8px; color:#a7f3d0;">このゲームは横画面（ランドスケープ）専用です。</p>
+  </div>
+
+  <!-- 革命演出オーバーレイ -->
+  <div id="revolution-overlay">
+    <div class="rev-banner-text" id="revolution-banner-text">革命！</div>
+  </div>
+
+  <!-- 通知トースト -->
+  <div id="toast-bar">メッセージ</div>
+
+  <!-- ================= 1. ホーム画面 ================= -->
+  <section id="home-screen" class="screen active">
+    <div class="title-logo">
+      <div class="suits-deco">♠ ♥ ♦ ♣</div>
+      <h1>大富豪オンライン</h1>
+      <p>4〜5人同時対戦・マルチプレイカードゲーム</p>
+    </div>
+
+    <div class="home-card">
+      <div class="form-group">
+        <label for="nickname-input">ニックネーム（最大10文字）</label>
+        <input type="text" id="nickname-input" maxlength="10" placeholder="例：たろう" />
+      </div>
+
+      <div class="home-actions">
+        <div class="action-box">
+          <h3>新しく対戦部屋を作る</h3>
+          <button id="btn-create-room" class="btn-gold btn-large">部屋を作る</button>
+        </div>
+
+        <div class="action-box">
+          <h3>4桁の部屋番号で参加する</h3>
+          <div class="join-row">
+            <input type="text" id="room-code-input" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="1234" />
+            <button id="btn-join-room" class="btn-green btn-large" style="white-space:nowrap;">参加</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 2. 待機ロビー画面 ================= -->
+  <section id="lobby-screen" class="screen">
+    <div class="lobby-header">
+      <div class="room-code-box">
+        <span style="font-size:17px; font-weight:800; color:#d1fae5;">部屋番号</span>
+        <div class="room-code-badge" id="lobby-room-code">0000</div>
+        <span style="font-size:14px; color:#a7f3d0;">この4桁の番号を仲間に伝えてください</span>
+      </div>
+      <button id="btn-leave-lobby" class="btn-gray" style="padding:10px 18px; font-size:15px;">ホームへ戻る</button>
+    </div>
+
+    <div class="lobby-main">
+      <!-- 参加者一覧 -->
+      <div class="lobby-panel">
+        <h2>
+          <span>参加プレイヤー（4〜5人）</span>
+          <span id="player-count-label" style="font-size:15px; color:#a7f3d0;">1 / 5人</span>
+        </h2>
+        <div class="player-list" id="lobby-player-list"></div>
+      </div>
+
+      <!-- ローカルルール設定 -->
+      <div class="lobby-panel">
+        <h2>
+          <span>ローカルルール設定</span>
+          <span id="rule-edit-hint" style="font-size:12px; color:#a7f3d0;">ホストが変更可能</span>
+        </h2>
+        <div class="rule-list">
+          <div class="rule-item">
+            <div class="rule-info">
+              <strong>8切り</strong>
+              <span>8を含むカードを出すと場が流れ、もう一度自分の番になる</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="rule-eightCut" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="rule-item">
+            <div class="rule-info">
+              <strong>革命</strong>
+              <span>同じ数字4枚以上または4枚以上の階段で強さが逆転する</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="rule-revolution" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="rule-item">
+            <div class="rule-info">
+              <strong>都落ち</strong>
+              <span>前回の大富豪が1位を逃すと自動的に大貧民へ転落する</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="rule-miyakoOchi" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="rule-item">
+            <div class="rule-info">
+              <strong>反則上がり禁止</strong>
+              <span>ジョーカー・2（革命時は3）・8で上がると大貧民になる</span>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="rule-foulFinish" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="lobby-footer">
+      <button id="btn-toggle-bots" class="btn-gray btn-large" style="font-size:17px;">
+        空席にCPUを追加（1人テスト用）
+      </button>
+      <button id="btn-start-game" class="btn-gold btn-large" style="min-width:260px;">
+        ゲーム開始！
+      </button>
+    </div>
+  </section>
+
+  <!-- ================= 3. ゲームテーブル画面 ================= -->
+  <section id="game-screen" class="screen">
+    <!-- 上部情報バー -->
+    <div class="top-bar">
+      <div class="top-left">
+        <div class="pill-badge">部屋: <strong id="game-room-code">0000</strong></div>
+        <div class="pill-badge">第 <strong id="game-round-num">1</strong> ラウンド</div>
+        <div class="pill-badge" id="strength-status-badge">強さ: 3（弱）→ 2 → ジョーカー（強）</div>
+      </div>
+
+      <div class="top-right">
+        <div class="rule-mini-badges" id="active-rules-badges"></div>
+        <button id="btn-toggle-sound" class="btn-icon">🔊 効果音: 入</button>
+        <button id="btn-open-scoreboard" class="btn-icon">🏆 得点表</button>
+      </div>
+    </div>
+
+    <!-- 対戦相手席 -->
+    <div class="opponents-row" id="opponents-container"></div>
+
+    <!-- 中央の場 -->
+    <div class="table-center">
+      <div class="field-ring">
+        <div class="field-owner-label" id="field-owner-label">場にカードはありません</div>
+        <div class="field-cards-container" id="field-cards-container">
+          <span class="field-empty-text">好きなカードを出せます</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 自分の手札と操作パネル -->
+    <div class="my-area">
+      <div class="action-controls">
+        <div class="my-status-box" id="my-status-box">
+          <span id="my-rank-badge" class="rank-chip" style="display:none;"></span>
+          <strong id="my-name-label" style="font-size:17px;">自分</strong>
+          <span style="font-size:14px; color:#fde68a;">累計 <strong id="my-score-label">0</strong> 点</span>
+          <span class="turn-callout" id="turn-status-text">待機中...</span>
+        </div>
+
+        <div class="action-buttons">
+          <button id="btn-clear-select" class="btn-gray" style="padding:10px 16px; font-size:15px;">選択解除</button>
+          <button id="btn-pass" class="btn-red btn-play-action">パス</button>
+          <button id="btn-play" class="btn-gold btn-play-action">出す</button>
+        </div>
+      </div>
+
+      <div class="my-hand-container">
+        <div class="my-hand-cards" id="my-hand-cards"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= カード交換モーダル ================= -->
+  <div id="exchange-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h2>カード交換タイム</h2>
+      <p id="exchange-instruction-text">渡すカードを選択してください</p>
+      <div class="exchange-hand-wrap" id="exchange-hand-cards"></div>
+      <button id="btn-confirm-exchange" class="btn-gold btn-large" style="min-width:220px;">決定して渡す</button>
+    </div>
+  </div>
+
+  <!-- ================= ラウンド結果・スコアボードモーダル ================= -->
+  <div id="scoreboard-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h2 id="scoreboard-title">現在の得点表</h2>
+      <p id="scoreboard-subtitle">ラウンドごとの順位に応じてポイントが加算されます（大富豪4点〜大貧民0点）</p>
+      <table class="score-table">
+        <thead>
+          <tr>
+            <th>プレイヤー</th>
+            <th>今回の階級</th>
+            <th>状態</th>
+            <th>累計ポイント</th>
+          </tr>
+        </thead>
+        <tbody id="scoreboard-tbody"></tbody>
+      </table>
+      <div style="display:flex; justify-content:center; gap:16px;" id="scoreboard-footer-buttons">
+        <button id="btn-close-scoreboard" class="btn-gray btn-large">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ================= Web Audio API 効果音エンジン =================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+
+      unlock() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      play(type) {
+        if (!this.enabled) return;
+        this.unlock();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+
+        if (type === 'select') {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(620, now);
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.05);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.06);
+        } else if (type === 'play') {
+          // カードを切る音（短く歯切れの良いスナップ音）
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(320, now);
+          osc.frequency.exponentialRampToValueAtTime(110, now + 0.11);
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } else if (type === 'pass') {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(260, now);
+          osc.frequency.linearRampToValueAtTime(190, now + 0.16);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.17);
+        } else if (type === 'cut') {
+          // 8切り・場流し音
+          [523.25, 783.99].forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+            gain.gain.setValueAtTime(0.18, now + idx * 0.07);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.22);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.07);
+            osc.stop(now + idx * 0.07 + 0.23);
+          });
+        } else if (type === 'revolution') {
+          // 革命ドラマチック和音
+          [220, 277.18, 329.63, 440, 554.37].forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.05);
+            gain.gain.setValueAtTime(0.14, now + idx * 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.05);
+            osc.stop(now + 0.76);
+          });
+        } else if (type === 'foul') {
+          // 反則・都落ち警告音
+          [185, 138.59].forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+            gain.gain.setValueAtTime(0.16, now + idx * 0.16);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.28);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.16);
+            osc.stop(now + idx * 0.16 + 0.29);
+          });
+        } else if (type === 'win') {
+          // 勝利ファンファーレ
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+            gain.gain.setValueAtTime(0.22, now + idx * 0.11);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.45);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.11);
+            osc.stop(now + idx * 0.11 + 0.46);
+          });
+        }
+      }
+    }
+
+    const sfx = new SoundEngine();
+
+    // 学校Wi-Fi対応Socket.io接続
+    const socket = io({
+      transports: ['polling', 'websocket'],
+      reconnection: true,
+      reconnectionAttempts: 10
+    });
+
+    // クライアント状態
+    let currentState = null;
+    let selectedCardIds = new Set();
+    let exchangeSelectedIds = new Set();
+    let toastTimer = null;
+
+    const SUIT_CHAR = {
+      spade: '♠',
+      heart: '♥',
+      diamond: '♦',
+      club: '♣'
+    };
+
+    const RANK_STR = {
+      1: 'A', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7',
+      8: '8', 9: '9', 10: '10', 11: 'J', 12: 'Q', 13: 'K'
+    };
+
+    function showToast(text, type = 'info') {
+      const bar = document.getElementById('toast-bar');
+      bar.textContent = text;
+      bar.className = 'show' + (type === 'alert' ? ' alert' : '');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        bar.classList.remove('show');
+      }, 3200);
+    }
+
+    function switchScreen(screenId) {
+      document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+      document.getElementById(screenId).classList.add('active');
+    }
+
+    // カードDOM要素生成
+    function createCardElement(card, { isSelected = false, isField = false, onClick = null } = {}) {
+      const div = document.createElement('div');
+      if (card.isJoker) {
+        div.className = 'playing-card joker' + (isSelected ? ' selected' : '') + (isField ? ' field-card' : '');
+        div.innerHTML = `
+          <div class="card-corner"><span class="card-rank" style="font-size:13px;">JK</span></div>
+          <div class="card-joker-label">
+            <span>🃏</span>
+            <span>ジョーカー</span>
+          </div>
+        `;
+      } else {
+        const isRed = card.suit === 'heart' || card.suit === 'diamond';
+        const suitSymbol = SUIT_CHAR[card.suit] || '';
+        const rankText = RANK_STR[card.rank] || card.rank;
+        div.className = `playing-card ${isRed ? 'red' : 'black'}${isSelected ? ' selected' : ''}${isField ? ' field-card' : ''}`;
+        div.innerHTML = `
+          <div class="card-corner">
+            <span class="card-rank">${rankText}</span>
+            <span class="card-suit-sm">${suitSymbol}</span>
+          </div>
+          <div class="card-center-suit">${suitSymbol}</div>
+        `;
+      }
+
+      if (onClick) {
+        div.addEventListener('click', () => {
+          sfx.unlock();
+          onClick(card);
+        });
+      }
+      return div;
+    }
+
+    // ================= ホーム画面イベント =================
+    document.getElementById('btn-create-room').addEventListener('click', () => {
+      sfx.unlock();
+      const nickname = document.getElementById('nickname-input').value.trim();
+      if (!nickname) {
+        showToast('ニックネームを入力してください。', 'alert');
+        return;
+      }
+      socket.emit('create_room', { nickname }, (res) => {
+        if (!res || !res.ok) {
+          showToast(res?.reason || '部屋の作成に失敗しました。', 'alert');
+        }
+      });
+    });
+
+    document.getElementById('btn-join-room').addEventListener('click', () => {
+      sfx.unlock();
+      const nickname = document.getElementById('nickname-input').value.trim();
+      const code = document.getElementById('room-code-input').value.trim();
+      if (!nickname) {
+        showToast('ニックネームを入力してください。', 'alert');
+        return;
+      }
+      if (!/^\d{4}$/.test(code)) {
+        showToast('4桁の部屋番号を入力してください。', 'alert');
+        return;
+      }
+      socket.emit('join_room', { code, nickname }, (res) => {
+        if (!res || !res.ok) {
+          showToast(res?.reason || '入室できませんでした。', 'alert');
+        }
+      });
+    });
+
+    document.getElementById('btn-leave-lobby').addEventListener('click', () => {
+      window.location.reload();
+    });
+
+    // ================= ロビー操作イベント =================
+    ['eightCut', 'revolution', 'miyakoOchi', 'foulFinish'].forEach(ruleKey => {
+      document.getElementById(`rule-${ruleKey}`).addEventListener('change', () => {
+        if (!currentState || currentState.hostId !== currentState.myId) return;
+        const rules = {
+          eightCut: document.getElementById('rule-eightCut').checked,
+          revolution: document.getElementById('rule-revolution').checked,
+          miyakoOchi: document.getElementById('rule-miyakoOchi').checked,
+          foulFinish: document.getElementById('rule-foulFinish').checked
+        };
+        socket.emit('update_rules', { rules });
+      });
+    });
+
+    document.getElementById('btn-toggle-bots').addEventListener('click', () => {
+      sfx.unlock();
+      socket.emit('toggle_bots');
+    });
+
+    document.getElementById('btn-start-game').addEventListener('click', () => {
+      sfx.unlock();
+      socket.emit('start_game', { resetScores: true }, (res) => {
+        if (res && !res.ok) {
+          showToast(res.reason, 'alert');
+        }
+      });
+    });
+
+    // ================= ゲーム操作イベント =================
+    document.getElementById('btn-clear-select').addEventListener('click', () => {
+      selectedCardIds.clear();
+      renderGameTable();
+    });
+
+    document.getElementById('btn-play').addEventListener('click', () => {
+      sfx.unlock();
+      if (selectedCardIds.size === 0) {
+        showToast('出すカードをタップして選択してください。', 'alert');
+        return;
+      }
+      socket.emit('play_cards', { cardIds: Array.from(selectedCardIds) }, (res) => {
+        if (res && !res.ok) {
+          sfx.play('foul');
+          showToast(res.reason, 'alert');
+        } else {
+          selectedCardIds.clear();
+        }
+      });
+    });
+
+    document.getElementById('btn-pass').addEventListener('click', () => {
+      sfx.unlock();
+      socket.emit('pass_turn', (res) => {
+        if (res && !res.ok) {
+          sfx.play('foul');
+          showToast(res.reason, 'alert');
+        } else {
+          selectedCardIds.clear();
+        }
+      });
+    });
+
+    document.getElementById('btn-toggle-sound').addEventListener('click', () => {
+      sfx.enabled = !sfx.enabled;
+      if (sfx.enabled) sfx.unlock();
+      document.getElementById('btn-toggle-sound').textContent = sfx.enabled ? '🔊 効果音: 入' : '🔇 効果音: 切';
+    });
+
+    document.getElementById('btn-open-scoreboard').addEventListener('click', () => {
+      openScoreboardModal(false);
+    });
+
+    document.getElementById('btn-close-scoreboard').addEventListener('click', () => {
+      document.getElementById('scoreboard-modal').classList.remove('active');
+    });
+
+    document.getElementById('btn-confirm-exchange').addEventListener('click', () => {
+      sfx.unlock();
+      socket.emit('submit_exchange', { cardIds: Array.from(exchangeSelectedIds) }, (res) => {
+        if (res && !res.ok) {
+          showToast(res.reason, 'alert');
+        } else {
+          exchangeSelectedIds.clear();
+          document.getElementById('exchange-modal').classList.remove('active');
+        }
+      });
+    });
+
+    // ================= 描画レンダリング関数 =================
+    function renderLobby() {
+      const s = currentState;
+      const isHost = s.hostId === s.myId;
+
+      document.getElementById('lobby-room-code').textContent = s.code;
+      document.getElementById('player-count-label').textContent = `${s.players.length} / 5人`;
+
+      const listEl = document.getElementById('lobby-player-list');
+      listEl.innerHTML = '';
+
+      for (let i = 0; i < 5; i++) {
+        const p = s.players[i];
+        const row = document.createElement('div');
+        if (p) {
+          row.className = 'player-slot';
+          let tags = '';
+          if (p.isHost) tags += '<span class="tag tag-host">ホスト</span>';
+          if (p.id === s.myId) tags += '<span class="tag tag-me">あなた</span>';
+          if (p.isBot) tags += '<span class="tag tag-bot">CPU</span>';
+          row.innerHTML = `<span>${i + 1}. ${p.name}${tags}</span><span style="color:#34d399; font-size:14px;">準備完了</span>`;
+        } else {
+          row.className = 'player-slot empty';
+          row.innerHTML = `<span>${i + 1}. 空席（参加待ち...）</span><span></span>`;
+        }
+        listEl.appendChild(row);
+      }
+
+      // ルールチェックボックス同期
+      ['eightCut', 'revolution', 'miyakoOchi', 'foulFinish'].forEach(key => {
+        const cb = document.getElementById(`rule-${key}`);
+        cb.checked = Boolean(s.rules[key]);
+        cb.disabled = !isHost;
+      });
+
+      document.getElementById('rule-edit-hint').textContent = isHost
+        ? 'あなたはホストです（ルール変更可）'
+        : 'ホストがルールを設定しています';
+
+      const btnBots = document.getElementById('btn-toggle-bots');
+      const btnStart = document.getElementById('btn-start-game');
+
+      if (isHost) {
+        btnBots.style.display = 'inline-block';
+        const hasBots = s.players.some(p => p.isBot);
+        btnBots.textContent = hasBots ? 'CPUを削除する' : '空席にCPUを追加（1人テスト用）';
+        btnStart.disabled = s.players.length < 4;
+        btnStart.textContent = s.players.length < 4
+          ? `あと${4 - s.players.length}人必要です`
+          : `ゲーム開始！（${s.players.length}人対戦）`;
+      } else {
+        btnBots.style.display = 'none';
+        btnStart.disabled = true;
+        btnStart.textContent = 'ホストの開始を待っています...';
+      }
+    }
+
+    function renderGameTable() {
+      const s = currentState;
+      const me = s.players.find(p => p.id === s.myId);
+      if (!me) return;
+
+      // 自分の手札から存在しなくなった選択IDを掃除
+      const validIds = new Set(me.hand.map(c => c.id));
+      for (const id of Array.from(selectedCardIds)) {
+        if (!validIds.has(id)) selectedCardIds.delete(id);
+      }
+
+      document.getElementById('game-room-code').textContent = s.code;
+      document.getElementById('game-round-num').textContent = s.round;
+
+      const strengthBadge = document.getElementById('strength-status-badge');
+      if (s.isRevolution) {
+        strengthBadge.className = 'pill-badge rev-active';
+        strengthBadge.textContent = '🔥 革命中: 2（弱）→ 3 → ジョーカー（最強）';
+      } else {
+        strengthBadge.className = 'pill-badge';
+        strengthBadge.textContent = '通常: 3（弱）→ 2 → ジョーカー（最強）';
+      }
+
+      // ルールバッジ
+      const ruleNames = [
+        { key: 'eightCut', label: '8切り' },
+        { key: 'revolution', label: '革命' },
+        { key: 'miyakoOchi', label: '都落ち' },
+        { key: 'foulFinish', label: '反則上がり禁止' }
+      ];
+      const badgesWrap = document.getElementById('active-rules-badges');
+      badgesWrap.innerHTML = ruleNames
+        .map(r => `<span class="mini-rule ${s.rules[r.key] ? '' : 'off'}">${r.label}</span>`)
+        .join('');
+
+      // 自分以外のプレイヤーを座席順（自分の次の人から時計回り）で上部配置
+      const myIdx = s.players.findIndex(p => p.id === s.myId);
+      const opponents = [];
+      for (let step = 1; step < s.players.length; step++) {
+        const idx = (myIdx + step) % s.players.length;
+        opponents.push({ player: s.players[idx], actualIndex: idx });
+      }
+
+      const oppContainer = document.getElementById('opponents-container');
+      oppContainer.innerHTML = '';
+      opponents.forEach(({ player, actualIndex }) => {
+        const isTurn = s.phase === 'playing' && s.turnIndex === actualIndex;
+        const isFinished = player.handCount === 0;
+        const seat = document.createElement('div');
+        seat.className = `opponent-seat${isTurn ? ' active-turn' : ''}${isFinished ? ' finished' : ''}`;
+
+        const rankTag = player.rankTitle || player.prevRankTitle;
+        const rankHtml = rankTag ? `<span class="rank-chip">${rankTag}</span>` : '';
+        const statusHtml = isFinished
+          ? `<span style="color:#34d399; font-weight:900; font-size:15px;">${player.isFoul ? '反則/転落' : '上がり！'}</span>`
+          : `<div class="mini-card-back"></div><span class="hand-count-num">残り ${player.handCount}枚</span>`;
+
+        seat.innerHTML = `
+          <div class="seat-header">
+            ${rankHtml}
+            <span>${player.name}</span>
+          </div>
+          <div class="seat-cards-visual">${statusHtml}</div>
+          <div style="font-size:11px; color:#cbd5e1; margin-top:4px;">累計 ${player.score} 点</div>
+          ${isTurn ? '<div class="turn-indicator">思考中...</div>' : ''}
+        `;
+        oppContainer.appendChild(seat);
+      });
+
+      // 中央の場
+      const fieldOwner = document.getElementById('field-owner-label');
+      const fieldContainer = document.getElementById('field-cards-container');
+      fieldContainer.innerHTML = '';
+
+      if (s.field && s.field.cards && s.field.cards.length > 0) {
+        fieldOwner.textContent = `${s.field.playerName}さんが場に出したカード`;
+        s.field.cards.forEach(c => {
+          fieldContainer.appendChild(createCardElement(c, { isField: true }));
+        });
+      } else {
+        fieldOwner.textContent = '場にカードはありません（親番）';
+        fieldContainer.innerHTML = '<span class="field-empty-text">好きなカードを出せます</span>';
+      }
+
+      // 自分のステータスと操作ボタン
+      const isMyTurn = s.phase === 'playing' && s.turnIndex === myIdx;
+      const myBox = document.getElementById('my-status-box');
+      myBox.className = `my-status-box${isMyTurn ? ' my-turn' : ''}`;
+
+      const myRankBadge = document.getElementById('my-rank-badge');
+      const myTag = me.rankTitle || me.prevRankTitle;
+      if (myTag) {
+        myRankBadge.style.display = 'inline-block';
+        myRankBadge.textContent = myTag;
+      } else {
+        myRankBadge.style.display = 'none';
+      }
+
+      document.getElementById('my-name-label').textContent = me.name;
+      document.getElementById('my-score-label').textContent = me.score;
+
+      const turnText = document.getElementById('turn-status-text');
+      if (s.phase === 'exchange') {
+        turnText.textContent = 'カード交換中...';
+      } else if (me.hand.length === 0) {
+        turnText.textContent = me.isFoul ? '反則上がり（観戦中）' : '上がり！（観戦中）';
+      } else if (isMyTurn) {
+        turnText.textContent = '★ あなたのターンです！';
+      } else {
+        const curPlayer = s.players[s.turnIndex];
+        turnText.textContent = `${curPlayer ? curPlayer.name : ''}さんのターン`;
+      }
+
+      document.getElementById('btn-play').disabled = !isMyTurn || selectedCardIds.size === 0;
+      document.getElementById('btn-pass').disabled = !isMyTurn || !s.field;
+      document.getElementById('btn-clear-select').disabled = selectedCardIds.size === 0;
+
+      // 自分の手札レンダリング（枚数に応じて重なり幅を自動調整しスクロールゼロを実現）
+      const handWrap = document.getElementById('my-hand-cards');
+      handWrap.innerHTML = '';
+      const count = me.hand.length;
+      const overlapMargin = count <= 10 ? 6 : count <= 13 ? -12 : -22;
+
+      me.hand.forEach((card, idx) => {
+        const el = createCardElement(card, {
+          isSelected: selectedCardIds.has(card.id),
+          onClick: (clickedCard) => {
+            if (selectedCardIds.has(clickedCard.id)) {
+              selectedCardIds.delete(clickedCard.id);
+            } else {
+              selectedCardIds.add(clickedCard.id);
+            }
+            sfx.play('select');
+            renderGameTable();
+          }
+        });
+        if (idx > 0) {
+          el.style.marginLeft = `${overlapMargin}px`;
+        }
+        el.style.zIndex = idx + 1;
+        handWrap.appendChild(el);
+      });
+
+      // カード交換モーダル表示制御
+      const exModal = document.getElementById('exchange-modal');
+      if (s.phase === 'exchange' && s.pendingExchange) {
+        exModal.classList.add('active');
+        document.getElementById('exchange-instruction-text').textContent =
+          `${s.pendingExchange.reasonText}（選択中: ${exchangeSelectedIds.size} / ${s.pendingExchange.requiredCount}枚）`;
+
+        const exWrap = document.getElementById('exchange-hand-cards');
+        exWrap.innerHTML = '';
+        me.hand.forEach(card => {
+          const el = createCardElement(card, {
+            isSelected: exchangeSelectedIds.has(card.id),
+            onClick: (clickedCard) => {
+              if (exchangeSelectedIds.has(clickedCard.id)) {
+                exchangeSelectedIds.delete(clickedCard.id);
+              } else {
+                if (exchangeSelectedIds.size >= s.pendingExchange.requiredCount) {
+                  // 上限時は最初の選択を解除して入れ替え
+                  const first = exchangeSelectedIds.values().next().value;
+                  exchangeSelectedIds.delete(first);
+                }
+                exchangeSelectedIds.add(clickedCard.id);
+              }
+              sfx.play('select');
+              renderGameTable();
+            }
+          });
+          exWrap.appendChild(el);
+        });
+
+        document.getElementById('btn-confirm-exchange').disabled =
+          exchangeSelectedIds.size !== s.pendingExchange.requiredCount;
+      } else {
+        exModal.classList.remove('active');
+      }
+
+      // ラウンド終了時は自動で結果・スコアボードを表示
+      if (s.phase === 'round_end') {
+        openScoreboardModal(true);
+      }
+    }
+
+    function openScoreboardModal(isRoundEnd) {
+      if (!currentState) return;
+      const s = currentState;
+      const isHost = s.hostId === s.myId;
+
+      document.getElementById('scoreboard-title').textContent = isRoundEnd
+        ? `第${s.round}ラウンド 結果発表！`
+        : `現在の累計スコアボード（第${s.round}ラウンド）`;
+
+      const tbody = document.getElementById('scoreboard-tbody');
+      tbody.innerHTML = '';
+
+      // 累計スコア降順で表示
+      const sortedPlayers = [...s.players].sort((a, b) => b.score - a.score);
+      sortedPlayers.forEach(p => {
+        const tr = document.createElement('tr');
+        const rTitle = p.rankTitle || p.prevRankTitle || '-';
+        const badgeClass = rTitle !== '-' ? `rank-badge-lg rank-${rTitle}` : '';
+        let note = '通常';
+        if (p.isMiyakoOchi) note = '😱 都落ち';
+        else if (p.isFoul) note = '⚠️ 反則上がり';
+
+        tr.innerHTML = `
+          <td>${p.name}${p.id === s.myId ? '（あなた）' : ''}</td>
+          <td><span class="${badgeClass}">${rTitle}</span></td>
+          <td style="font-size:14px; color:#cbd5e1;">${note}</td>
+          <td style="color:#f5c542; font-size:20px;">${p.score} 点</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      const footer = document.getElementById('scoreboard-footer-buttons');
+      if (isRoundEnd) {
+        if (isHost) {
+          footer.innerHTML = `
+            <button id="btn-next-round" class="btn-gold btn-large">次のラウンドへ（カード交換あり）</button>
+            <button id="btn-restart-match" class="btn-gray btn-large">もう一度遊ぶ（得点リセット）</button>
+          `;
+          document.getElementById('btn-next-round').addEventListener('click', () => {
+            sfx.unlock();
+            document.getElementById('scoreboard-modal').classList.remove('active');
+            socket.emit('start_game', { resetScores: false });
+          });
+          document.getElementById('btn-restart-match').addEventListener('click', () => {
+            sfx.unlock();
+            document.getElementById('scoreboard-modal').classList.remove('active');
+            socket.emit('start_game', { resetScores: true });
+          });
+        } else {
+          footer.innerHTML = `<p style="color:#fde68a; font-weight:800;">ホストが次のラウンドを開始するのを待っています...</p>`;
+        }
+      } else {
+        footer.innerHTML = `<button id="btn-close-sb-inner" class="btn-gray btn-large">閉じる</button>`;
+        document.getElementById('btn-close-sb-inner').addEventListener('click', () => {
+          document.getElementById('scoreboard-modal').classList.remove('active');
+        });
+      }
+
+      document.getElementById('scoreboard-modal').classList.add('active');
+    }
+
+    // ================= Socket.io 受信イベント =================
+    socket.on('room_state', (state) => {
+      const prevPhase = currentState?.phase;
+      currentState = state;
+
+      if (prevPhase === 'round_end' && state.phase !== 'round_end') {
+        document.getElementById('scoreboard-modal').classList.remove('active');
+      }
+
+      if (state.phase === 'lobby') {
+        switchScreen('lobby-screen');
+        renderLobby();
+      } else {
+        switchScreen('game-screen');
+        renderGameTable();
+      }
+    });
+
+    socket.on('game_event', ({ text, type, sound }) => {
+      if (sound) sfx.play(sound);
+      if (text) showToast(text, type);
+    });
+
+    socket.on('play_sound', ({ sound }) => {
+      if (sound) sfx.play(sound);
+    });
+
+    socket.on('revolution_banner', ({ isRevolution }) => {
+      sfx.play('revolution');
+      const overlay = document.getElementById('revolution-overlay');
+      const txt = document.getElementById('revolution-banner-text');
+      txt.textContent = isRevolution ? '革命！' : '革命返し！';
+      overlay.classList.remove('active');
+      void overlay.offsetWidth; // リフロー強制でアニメーション再起動
+      overlay.classList.add('active');
+    });
+
+    socket.on('connect_error', () => {
+      showToast('サーバーと再接続しています...', 'alert');
+    });
+  </script>
+</body>
+</html>
